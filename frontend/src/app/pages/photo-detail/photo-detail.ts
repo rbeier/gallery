@@ -15,6 +15,32 @@ const asString = (v?: string): string => v ?? ''
 /** Minimum horizontal travel (px) to register a swipe as a photo change. */
 const SWIPE_MIN_PX = 45
 
+/** Minimum accumulated horizontal wheel delta (px) to step to another photo. */
+const WHEEL_MIN_PX = 45
+
+/** Cooldown (ms) after a wheel step to swallow trackpad/Magic Mouse inertia. */
+const WHEEL_COOLDOWN_MS = 400
+
+/** Pause (ms) between wheel events after which accumulated delta resets. */
+const WHEEL_GAP_RESET_MS = 180
+
+/** Line/page multipliers to normalize non-pixel WheelEvent deltas to pixels. */
+const WHEEL_LINE_PX = 16
+const WHEEL_PAGE_PX = 400
+
+/** Maximum number of pagination dots shown in the mobile viewer at once. */
+const MAX_DOTS = 7
+
+/** Width (px) allocated to each dot slot in the mobile indicator track. */
+const DOT_SLOT_PX = 12
+
+type DotState = 'active' | 'normal' | 'edge' | 'hidden'
+
+interface PhotoDot {
+  index: number
+  state: DotState
+}
+
 @Component({
   selector: 'app-photo-detail',
   imports: [Brand, RouterLink],
@@ -64,14 +90,43 @@ export class PhotoDetail {
       (p) => (parsedId !== null && p.id === parsedId) || p.slug === param,
     )
   })
+  protected readonly dotSlotPx = DOT_SLOT_PX
   protected readonly photo = computed(() => this.list()[this.index()])
   protected readonly counter = computed(() => `${this.index() + 1} / ${this.list().length}`)
 
+  /**
+   * Keeps all dots mounted in a sliding track so window shifts animate
+   * synchronously via GPU transform/opacity instead of DOM add/remove jumps.
+   */
+  protected readonly dotWindow = computed(() => {
+    const total = this.list().length
+    const current = this.index()
+    if (total <= 1 || current < 0) return { start: 0, count: 0, dots: [] as PhotoDot[] }
+
+    const count = Math.min(total, MAX_DOTS)
+    const start = Math.max(0, Math.min(current - Math.floor(count / 2), total - count))
+    const end = start + count
+    const hasMoreLeft = start > 0
+    const hasMoreRight = end < total
+
+    const dots: PhotoDot[] = Array.from({ length: total }, (_, idx) => {
+      if (idx === current) return { index: idx, state: 'active' }
+      if (idx < start || idx >= end) return { index: idx, state: 'hidden' }
+      const isEdge = (hasMoreLeft && idx === start) || (hasMoreRight && idx === end - 1)
+      return { index: idx, state: isEdge ? 'edge' : 'normal' }
+    })
+
+    return { start, count, dots }
+  })
+
   protected readonly backLabel = computed(() => {
     const from = this.from()
-    if (from.startsWith('album:')) return this.gallery.albumName(from.slice(6) as AlbumId)
-    if (from === 'search') return 'Search'
-    return 'All photographs'
+    if (from.startsWith('album:')) {
+      const name = this.gallery.albumName(from.slice(6) as AlbumId)
+      return name ? `Back to ${name}` : 'Back to album'
+    }
+    if (from === 'search') return 'Back to search'
+    return 'Back to overview'
   })
 
   protected readonly metaRows = computed<
@@ -145,6 +200,9 @@ export class PhotoDetail {
 
   private touchStartX = 0
   private touchStartY = 0
+  private wheelAccum = 0
+  private wheelLockedUntil = 0
+  private lastWheelTime = 0
 
   protected onTouchStart(event: TouchEvent): void {
     const t = event.changedTouches[0]
@@ -159,6 +217,38 @@ export class PhotoDetail {
     const dy = t.clientY - this.touchStartY
     if (Math.abs(dx) > SWIPE_MIN_PX && Math.abs(dx) > Math.abs(dy) * 1.5) {
       this.step(dx < 0 ? 1 : -1) // swipe left → next, right → previous
+    }
+  }
+
+  /** Horizontal mouse/trackpad scroll cycles photos while swallowing inertia bursts. */
+  protected onWheel(event: WheelEvent): void {
+    if (event.ctrlKey || event.metaKey) return
+
+    const scale = event.deltaMode === 1 ? WHEEL_LINE_PX : event.deltaMode === 2 ? WHEEL_PAGE_PX : 1
+    const dx = event.deltaX * scale
+    const dy = event.deltaY * scale
+
+    if (Math.abs(dx) < 1 || Math.abs(dx) <= Math.abs(dy) * 1.2) return
+
+    event.preventDefault()
+
+    const now = Date.now()
+    if (now < this.wheelLockedUntil) {
+      this.wheelAccum = 0
+      this.lastWheelTime = now
+      return
+    }
+
+    if (now - this.lastWheelTime > WHEEL_GAP_RESET_MS) {
+      this.wheelAccum = 0
+    }
+    this.lastWheelTime = now
+    this.wheelAccum += dx
+
+    if (Math.abs(this.wheelAccum) >= WHEEL_MIN_PX) {
+      this.step(this.wheelAccum > 0 ? 1 : -1)
+      this.wheelAccum = 0
+      this.wheelLockedUntil = now + WHEEL_COOLDOWN_MS
     }
   }
 

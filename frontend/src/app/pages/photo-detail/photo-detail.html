@@ -1,11 +1,26 @@
 @if (photo(); as photo) {
 <div class="flex min-h-screen animate-fade flex-col bg-bg text-ink d:h-screen d:flex-row-reverse d:overflow-hidden">
+  <!-- Mobile top bar: keeps the back button and subtle counter visible above the photo. -->
+  <div class="flex flex-none items-center justify-between border-b border-line bg-bg px-3 py-1 d:hidden">
+    <button type="button" (click)="close()" [attr.aria-label]="backLabel()"
+      class="inline-flex h-[44px] w-[44px] cursor-pointer items-center justify-center border-0 bg-transparent text-accent transition-opacity hover:opacity-75 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+        stroke-linejoin="round" aria-hidden="true" class="h-5 w-5">
+        <path d="m12 19-7-7 7-7" />
+        <path d="M19 12H5" />
+      </svg>
+    </button>
+    <div aria-live="polite" class="pr-2 font-mono text-[11px] tracking-[.12em] text-muted">
+      {{ counter() }}
+    </div>
+  </div>
+
   <!-- Image pane. Mobile fills most of the viewport so the caption panel below
          only peeks in — a hint that there's more on scroll. Desktop fills the full
          row height so portrait photos use the whole viewport. -->
   <div
-    class="relative flex h-[86vh] flex-none items-center justify-center bg-viewer-mat p-4 d:h-auto d:min-h-0 d:min-w-0 d:flex-1 d:p-[38px]"
-    (touchstart)="onTouchStart($event)" (touchend)="onTouchEnd($event)">
+    class="relative flex h-[78dvh] flex-none items-center justify-center overscroll-x-contain bg-viewer-mat px-4 pt-4 pb-10 d:h-auto d:min-h-0 d:min-w-0 d:flex-1 d:p-[38px]"
+    (touchstart)="onTouchStart($event)" (touchend)="onTouchEnd($event)" (wheel)="onWheel($event)">
     @if (photo.srcFull ?? photo.src; as src) {
     <!-- Higher-res (capped at 2000px) so the image stays crisp on large
              screens without exposing the original. Fill the pane (grows to any
@@ -21,33 +36,63 @@
       [style.border-radius.px]="3"></div>
     }
 
-    <!-- Navigation arrows: pinned to the bottom-left / bottom-right of the image
-           container (the mat), on both mobile and desktop. -->
-    <button type="button" (click)="step(-1)" aria-label="Previous photograph"
-      class="absolute bottom-4 left-4 z-20 flex h-[46px] w-[46px] items-center justify-center rounded-full border border-line bg-surface text-accent opacity-95 transition-transform active:scale-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent d:bottom-6 d:left-6">
-      <svg viewBox="0 -960 960 960" aria-hidden="true" class="h-[22px] w-[22px] fill-current">
-        <path d="M560-240 320-480l240-240 56 56-184 184 184 184-56 56Z" />
-      </svg>
-    </button>
-    <button type="button" (click)="step(1)" aria-label="Next photograph"
-      class="absolute bottom-4 right-4 z-20 flex h-[46px] w-[46px] items-center justify-center rounded-full border border-line bg-surface text-accent opacity-95 transition-transform active:scale-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent d:bottom-6 d:right-6">
-      <svg viewBox="0 -960 960 960" aria-hidden="true" class="h-[22px] w-[22px] fill-current">
-        <path d="M504-480 320-664l56-56 240 240-240 240-56-56 184-184Z" />
-      </svg>
-    </button>
+    <!-- Desktop top canvas controls: rounded back button on the left, counter on the right. -->
+    <div class="pointer-events-none absolute inset-x-6 top-6 z-20 hidden items-center justify-between d:flex">
+      <button type="button" (click)="close()" [attr.aria-label]="backLabel()"
+        class="pointer-events-auto flex h-[46px] w-[46px] flex-none cursor-pointer items-center justify-center rounded-full border border-line bg-surface text-accent opacity-95 transition-transform active:scale-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+          stroke-linejoin="round" aria-hidden="true" class="h-5 w-5">
+          <path d="m12 19-7-7 7-7" />
+          <path d="M19 12H5" />
+        </svg>
+      </button>
+      <div aria-live="polite" class="font-mono text-[11px] tracking-[.12em] text-muted">
+        {{ counter() }}
+      </div>
+    </div>
+
+    <!-- Navigation controls: pinned to the bottom of the image mat.
+           Dot indicator is shared across mobile and desktop; desktop adds prev/next buttons. -->
+    <div
+      class="pointer-events-none absolute inset-x-4 bottom-3.5 z-20 flex items-center justify-center d:inset-x-6 d:bottom-6 d:justify-between">
+      <button type="button" (click)="step(-1)" aria-label="Previous photograph"
+        class="pointer-events-auto hidden h-[46px] w-[46px] flex-none cursor-pointer items-center justify-center rounded-full border border-line bg-surface text-accent opacity-95 transition-transform active:scale-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent d:flex">
+        <svg viewBox="0 -960 960 960" aria-hidden="true" class="h-[22px] w-[22px] fill-current">
+          <path d="M560-240 320-480l240-240 56 56-184 184 184 184-56 56Z" />
+        </svg>
+      </button>
+
+      @if (dotWindow(); as win) {
+        @if (win.count > 1) {
+        <div aria-hidden="true" class="overflow-hidden" data-testid="photo-dots"
+          [style.width.px]="win.count * dotSlotPx">
+          <div class="dot-track flex h-3 items-center"
+            [style.transform]="'translateX(' + (-win.start * dotSlotPx) + 'px)'">
+            @for (dot of win.dots; track dot.index) {
+            <span class="flex h-3 w-3 flex-none items-center justify-center">
+              <span class="dot h-2 w-2 rounded-full" [attr.data-state]="dot.state"
+                [class]="dot.state === 'active' ? 'bg-accent' : dot.state === 'normal' ? 'bg-muted/55' : 'bg-muted/45'">
+              </span>
+            </span>
+            }
+          </div>
+        </div>
+        }
+      }
+
+      <button type="button" (click)="step(1)" aria-label="Next photograph"
+        class="pointer-events-auto hidden h-[46px] w-[46px] flex-none cursor-pointer items-center justify-center rounded-full border border-line bg-surface text-accent opacity-95 transition-transform active:scale-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent d:flex">
+        <svg viewBox="0 -960 960 960" aria-hidden="true" class="h-[22px] w-[22px] fill-current">
+          <path d="M504-480 320-664l56-56 240 240-240 240-56-56 184-184Z" />
+        </svg>
+      </button>
+    </div>
   </div>
 
   <!-- Caption panel -->
   <div
     class="flex flex-none animate-rise flex-col overflow-y-auto px-[22px] pt-[26px] pb-[56px] d:w-[320px] d:flex-none d:p-[52px]">
     <app-brand class="mb-[26px] hidden border-b border-line pb-[22px] d:block" />
-    <div class="mb-[22px] flex items-center justify-between gap-4">
-      <button type="button" (click)="close()"
-        class="cursor-pointer border-0 bg-transparent p-0 font-mono text-[11px] tracking-[.08em] text-muted">
-        ← {{ backLabel() }}
-      </button>
-      <div class="font-mono text-[11px] tracking-[.12em] text-muted">{{ counter() }}</div>
-    </div>
     <h1 class="font-serif text-title font-normal">{{ photo.title }}</h1>
     @if (photo.description) {
     <p class="mt-4 max-w-[26em] text-[15px] leading-[1.65] text-ink/80">

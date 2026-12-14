@@ -10,3 +10,46 @@
   -webkit-user-drag: none;
   user-select: none;
 }
+
+.dot-track,
+.dot {
+  --dot-transition: 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.dot-track {
+  will-change: transform;
+  @media (prefers-reduced-motion: no-preference) {
+    transition: transform var(--dot-transition);
+  }
+}
+
+.dot {
+  will-change: transform, opacity;
+  transition: background-color var(--dot-transition);
+  @media (prefers-reduced-motion: no-preference) {
+    transition:
+      transform var(--dot-transition),
+      opacity var(--dot-transition),
+      background-color var(--dot-transition);
+  }
+}
+
+.dot[data-state="active"] {
+  transform: scale(1);
+  opacity: 1;
+}
+
+.dot[data-state="normal"] {
+  transform: scale(0.75);
+  opacity: 1;
+}
+
+.dot[data-state="edge"] {
+  transform: scale(0.45);
+  opacity: 1;
+}
+
+.dot[data-state="hidden"] {
+  transform: scale(0);
+  opacity: 0;
+}
