@@ -19,7 +19,7 @@
          only peeks in — a hint that there's more on scroll. Desktop fills the full
          row height so portrait photos use the whole viewport. -->
   <div
-    class="relative flex h-[78dvh] flex-none items-center justify-center overscroll-x-contain bg-viewer-mat px-4 pt-4 pb-10 d:h-auto d:min-h-0 d:min-w-0 d:flex-1 d:p-[38px]"
+    class="relative flex h-[78svh] flex-none items-center justify-center overscroll-x-contain bg-viewer-mat px-4 pt-4 pb-10 d:h-auto d:min-h-0 d:min-w-0 d:flex-1 d:p-[38px]"
     (touchstart)="onTouchStart($event)" (touchend)="onTouchEnd($event)" (wheel)="onWheel($event)">
     @if (photo.srcFull ?? photo.src; as src) {
     <!-- Higher-res (capped at 2000px) so the image stays crisp on large
